@@ -1,3 +1,6 @@
+26.3-9.0.1-fabric:
+- Added Reliable Recipe Viewer recipe copying to Modular Storage and local and remote Storage Scanners
+
 26.3-9.0.0-fabric:
 - Ported to Minecraft 26.3 on Fabric.
 
