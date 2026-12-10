@@ -1,22 +1,20 @@
 package mcjty.rftoolsstorage.compat.jei;
 
+import mcjty.lib.container.GenericContainer;
+import mcjty.lib.network.PayloadContext;
 import mcjty.lib.varia.ItemStackList;
 import mcjty.rftoolsbase.api.compat.JEIRecipeAcceptor;
-import mcjty.rftoolsbase.modules.tablet.items.TabletItem;
 import mcjty.rftoolsstorage.RFToolsStorage;
+import mcjty.rftoolsstorage.modules.modularstorage.blocks.ModularStorageContainer;
 import mcjty.rftoolsstorage.modules.scanner.blocks.StorageScannerContainer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import mcjty.lib.network.PayloadContext;
-import java.util.List;
 
+import java.util.List;
 
 public record PacketSendRecipe(List<ItemStack> stacks, BlockPos pos) implements CustomPacketPayload {
 
@@ -40,34 +38,13 @@ public record PacketSendRecipe(List<ItemStack> stacks, BlockPos pos) implements 
 
     public void handle(PayloadContext ctx) {
         ctx.enqueueWork(() -> {
-            Player player = ctx.player();
-            Level world = player.level();
-            if (pos == null) {
-                // Handle tablet version
-                ItemStack mainhand = player.getMainHandItem();
-                if (!mainhand.isEmpty() && mainhand.getItem() instanceof TabletItem) {
-                    if (player.containerMenu instanceof StorageScannerContainer) {
-                        StorageScannerContainer container = (StorageScannerContainer) player.containerMenu;
-//                        container
-//                        tabletContainer
-                        // @todo
-                    }
-//                        ModularStorageItemContainer storageItemContainer = (ModularStorageItemContainer) player.openContainer;
-//                        storageItemContainer.getJEIRecipeAcceptor().setGridContents(stacks);
-//                    } else if (player.openContainer instanceof RemoteStorageItemContainer) {
-//                        RemoteStorageItemContainer storageItemContainer = (RemoteStorageItemContainer) player.openContainer;
-//                        storageItemContainer.getJEIRecipeAcceptor().setGridContents(stacks);
-//                    } else if (player.openContainer instanceof StorageScannerContainer) {
-//                        StorageScannerContainer storageItemContainer = (StorageScannerContainer) player.openContainer;
-//                        storageItemContainer.getStorageScannerTileEntity().setGridContents(stacks);
-//                    }
-                }
-            } else {
-                BlockEntity te = world.getBlockEntity(pos);
-                if (te instanceof JEIRecipeAcceptor) {
-                    JEIRecipeAcceptor acceptor = (JEIRecipeAcceptor) te;
-                    acceptor.setGridContents(stacks);
-                }
+            var player = ctx.player();
+            // A remote scanner can be in a different dimension from the player.
+            if (player.containerMenu instanceof GenericContainer menu
+                    && (menu instanceof ModularStorageContainer || menu instanceof StorageScannerContainer)
+                    && menu.getBe() instanceof JEIRecipeAcceptor acceptor
+                    && menu.getPos().equals(pos) && menu.stillValid(player) && stacks.size() == 10) {
+                acceptor.setGridContents(stacks);
             }
         });
     }
