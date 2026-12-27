@@ -116,7 +116,10 @@ public class ModularStorageTileEntity extends GenericTileEntity implements IInve
 
     @Override
     public void setGridContents(List<ItemStack> stacks) {
-        for (int i = 0 ; i < stacks.size() ; i++) {
+        if (!RecipeDataLimits.accepts(level, stacks)) {
+            return;
+        }
+        for (int i = 0; i < RecipeDataLimits.RECIPE_SLOTS; i++) {
             craftingGrid.getCraftingGridInventory().setStackInSlot(i, stacks.get(i));
         }
         setChanged();
