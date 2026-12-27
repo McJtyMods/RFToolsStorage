@@ -79,6 +79,7 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
     @GuiValue(name = "export")
     private boolean exportToCurrent = false;
     @GuiValue
+    public static final int MAX_RADIUS = 20;
     public static final Value<?, Integer> VALUE_RADIUS = Value.create("radius", Type.INTEGER, StorageScannerTileEntity::getRadius, StorageScannerTileEntity::setRadius);
     @GuiValue
     private SortingMode sortMode = SortingMode.NAME;
@@ -105,6 +106,7 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
     private final Set<BlockPos> routable = new HashSet<>();
     private int radius = 1;
 
+    private static final BlockPos ALL_STARRED = new BlockPos(-1, -1, -1);
     private BlockPos lastSelectedInventory = null;
 
     // Indicates if for this storage scanner the inventories should be shown wide
@@ -181,6 +183,7 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
                 .add(new InvWrapper(player.getInventory()), 0);
         inventories.stream()
                 .filter(p -> isOutputFromGui(p) && isRoutable(p))
+                .filter(this::canAccessInventory)
                 .forEachOrdered(p -> {
                     BlockEntity tileEntity = level.getBlockEntity(p);
                     if (tileEntity instanceof CraftingManagerTileEntity) {
@@ -200,7 +203,10 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
 
     @Override
     public void setGridContents(List<ItemStack> stacks) {
-        for (int i = 0; i < stacks.size(); i++) {
+        if (!RecipeDataLimits.accepts(stacks)) {
+            return;
+        }
+        for (int i = 0; i < RecipeDataLimits.RECIPE_SLOTS; i++) {
             craftingGrid.getCraftingGridInventory().setStackInSlot(i, stacks.get(i));
         }
         setChanged();
@@ -274,7 +280,10 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
     }
 
     private ItemStack injectStackInternal(ItemStack stack, boolean toSelected, @Nonnull Function<BlockPos, Boolean> testAccess) {
-        if (toSelected && lastSelectedInventory != null && lastSelectedInventory.getY() != -1) {
+        if (toSelected && lastSelectedInventory != null && !ALL_STARRED.equals(lastSelectedInventory)) {
+            if (!inventories.contains(lastSelectedInventory) || !canAccessInventory(lastSelectedInventory)) {
+                return stack;
+            }
             // Try to insert into the selected inventory
             BlockEntity te = level.getBlockEntity(lastSelectedInventory);
             if (te != null && !(te instanceof StorageScannerTileEntity)) {
@@ -452,7 +461,7 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
 
         Set<BlockPos> output = new HashSet<>();
         inventories.stream()
-                .filter(this::isValid)
+                .filter(this::canAccessInventory)
                 .map(level::getBlockEntity)
                 .filter(te -> te != null && !(te instanceof StorageScannerTileEntity))
                 .forEach(te -> InventoryTools.getItems(te, matcher).forEach(s -> output.add(te.getBlockPos())));
@@ -490,7 +499,7 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
     }
 
     public void setRadius(int v) {
-        radius = v;
+        radius = Math.max(0, Math.min(MAX_RADIUS, v));
         if (StorageScannerConfiguration.xnetRequired.get() && RFToolsStorage.setup.xnet) {
             radius = 0;
         }
@@ -672,6 +681,14 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
             craftingInventories.remove(removed);
         }
         setChanged();
+    }
+
+    private boolean canAccessInventory(BlockPos pos) {
+        return isValid(pos) && LevelTools.isLoaded(level, pos) && canPlayerAccess(lazyPlayer.get(), pos);
+    }
+
+    private boolean canRequestFrom(BlockPos pos) {
+        return ALL_STARRED.equals(pos) || (inventories.contains(pos) && isOutputFromGui(pos) && canAccessInventory(pos));
     }
 
     private boolean canPlayerAccess(Player fakePlayer, BlockPos p) {
@@ -926,7 +943,7 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
 
     private ItemStack requestStackFromInv(BlockPos invPos, ItemStack requested, Integer[] todo, ItemStack outSlot) {
         BlockEntity tileEntity = level.getBlockEntity(invPos);
-        if (tileEntity instanceof StorageScannerTileEntity) {
+        if (tileEntity == null || tileEntity instanceof StorageScannerTileEntity) {
             return outSlot;
         }
 
@@ -1007,6 +1024,9 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
 
     // Meant to be used from the gui
     public void requestCraft(BlockPos invPos, ItemStack requested, int amount, Player player) {
+        if (!canRequestFrom(invPos)) {
+            return;
+        }
         int rf = StorageScannerConfiguration.rfPerRequest.get();
         if (amount >= 0) {
             rf /= 10;       // Less RF usage for requesting less items
@@ -1023,6 +1043,9 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
 
     // Meant to be used from the gui
     public void requestStack(BlockPos invPos, ItemStack requested, int amount, Player player) {
+        if (!canRequestFrom(invPos)) {
+            return;
+        }
         int rf = StorageScannerConfiguration.rfPerRequest.get();
         if (amount >= 0) {
             rf /= 10;       // Less RF usage for requesting less items
@@ -1051,12 +1074,11 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
             todo[0] = Math.min(todo[0], requested.getMaxStackSize() - outSlot.getCount());
         }
 
-        if (invPos.getY() == -1) {
-            Player fakePlayer = lazyPlayer.get();
+        if (ALL_STARRED.equals(invPos)) {
             Iterator<BlockPos> iterator = inventories.stream()
-                    .filter(p -> !(level.getBlockEntity(p) instanceof CraftingManagerTileEntity))
-                    .filter(p -> canPlayerAccess(fakePlayer, p))
                     .filter(p -> isOutputFromGui(p) && isRoutable(p))
+                    .filter(this::canAccessInventory)
+                    .filter(p -> !(level.getBlockEntity(p) instanceof CraftingManagerTileEntity))
                     .iterator();
             while (iterator.hasNext()) {
                 BlockPos blockPos = iterator.next();
@@ -1067,9 +1089,7 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
 
             }
         } else {
-            if (isOutputFromGui(invPos)) {
-                outSlot = requestStackFromInv(invPos, requested, todo, outSlot);
-            }
+            outSlot = requestStackFromInv(invPos, requested, todo, outSlot);
         }
 
         if (todo[0] == finalAmount) {
@@ -1108,12 +1128,15 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
     public void getInventoryForBlock(BlockPos cpos, List<ItemStack> stacks, List<ItemStack> craftable) {
         Set<Item> foundItems = new HashSet<>();
 
+        if (!ALL_STARRED.equals(cpos) && (!inventories.contains(cpos) || !canAccessInventory(cpos))) {
+            return;
+        }
         lastSelectedInventory = cpos;
 
-        if (cpos.getY() == -1) {
+        if (ALL_STARRED.equals(cpos)) {
             // Get all starred inventories
             for (BlockPos blockPos : inventories) {
-                if (routable.contains(blockPos)) {
+                if (routable.contains(blockPos) && canAccessInventory(blockPos)) {
                     addItemsFromInventory(blockPos, foundItems, stacks, craftable);
                 }
             }
@@ -1180,7 +1203,7 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
         if (tagCompound.contains("Info")) {
             CompoundTag infoTag = tagCompound.getCompound("Info");
             if (infoTag.contains("radius")) {
-                radius = infoTag.getInt("radius");
+                radius = Math.max(0, Math.min(MAX_RADIUS, infoTag.getInt("radius")));
             }
             if (infoTag.contains("exportC")) {
                 exportToCurrent = infoTag.getBoolean("exportC");

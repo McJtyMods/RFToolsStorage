@@ -4,16 +4,13 @@ import mcjty.lib.network.CustomPacketPayload;
 import mcjty.lib.network.PlayPayloadContext;
 import mcjty.lib.varia.ItemStackList;
 import mcjty.rftoolsbase.api.compat.JEIRecipeAcceptor;
-import mcjty.rftoolsbase.modules.tablet.items.TabletItem;
 import mcjty.rftoolsstorage.RFToolsStorage;
-import mcjty.rftoolsstorage.modules.scanner.blocks.StorageScannerContainer;
+import mcjty.rftoolsstorage.craftinggrid.RecipeDataLimits;
+import mcjty.rftoolsstorage.craftinggrid.StorageMenuAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-
 
 public record PacketSendRecipe(ItemStackList stacks, BlockPos pos) implements CustomPacketPayload {
 
@@ -43,52 +40,22 @@ public record PacketSendRecipe(ItemStackList stacks, BlockPos pos) implements Cu
     }
 
     public static PacketSendRecipe create(FriendlyByteBuf buf) {
-        int l = buf.readInt();
-        ItemStackList stacks = ItemStackList.create(l);
-        for (int i = 0 ; i < l ; i++) {
+        if (buf.readInt() != RecipeDataLimits.RECIPE_SLOTS) {
+            buf.skipBytes(buf.readableBytes());
+            return new PacketSendRecipe(ItemStackList.EMPTY, null);
+        }
+        ItemStackList stacks = ItemStackList.create(RecipeDataLimits.RECIPE_SLOTS);
+        for (int i = 0; i < RecipeDataLimits.RECIPE_SLOTS; i++) {
             stacks.set(i, buf.readItem());
         }
-        BlockPos pos;
-        if (buf.readBoolean()) {
-            pos = buf.readBlockPos();
-        } else {
-            pos = null;
-        }
-        return new PacketSendRecipe(stacks, pos);
+        return new PacketSendRecipe(stacks, buf.readBoolean() ? buf.readBlockPos() : null);
     }
 
     public void handle(PlayPayloadContext ctx) {
-        ctx.workHandler().submitAsync(() -> {
-            ctx.player().ifPresent(player -> {
-                Level world = player.getCommandSenderWorld();
-                if (pos == null) {
-                    // Handle tablet version
-                    ItemStack mainhand = player.getMainHandItem();
-                    if (!mainhand.isEmpty() && mainhand.getItem() instanceof TabletItem) {
-                        if (player.containerMenu instanceof StorageScannerContainer) {
-                            StorageScannerContainer container = (StorageScannerContainer) player.containerMenu;
-//                        container
-//                        tabletContainer
-                            // @todo
-                        }
-//                        ModularStorageItemContainer storageItemContainer = (ModularStorageItemContainer) player.openContainer;
-//                        storageItemContainer.getJEIRecipeAcceptor().setGridContents(stacks);
-//                    } else if (player.openContainer instanceof RemoteStorageItemContainer) {
-//                        RemoteStorageItemContainer storageItemContainer = (RemoteStorageItemContainer) player.openContainer;
-//                        storageItemContainer.getJEIRecipeAcceptor().setGridContents(stacks);
-//                    } else if (player.openContainer instanceof StorageScannerContainer) {
-//                        StorageScannerContainer storageItemContainer = (StorageScannerContainer) player.openContainer;
-//                        storageItemContainer.getStorageScannerTileEntity().setGridContents(stacks);
-//                    }
-                    }
-                } else {
-                    BlockEntity te = world.getBlockEntity(pos);
-                    if (te instanceof JEIRecipeAcceptor) {
-                        JEIRecipeAcceptor acceptor = (JEIRecipeAcceptor) te;
-                        acceptor.setGridContents(stacks);
-                    }
-                }
-            });
-        });
+        ctx.workHandler().submitAsync(() -> ctx.player().ifPresent(player -> {
+            if (StorageMenuAccess.openGrid(player, pos) instanceof JEIRecipeAcceptor acceptor) {
+                acceptor.setGridContents(stacks);
+            }
+        }));
     }
 }

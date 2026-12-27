@@ -147,7 +147,7 @@ public class GuiStorageScanner extends GenericGuiContainer<StorageScannerTileEnt
                 .name("radius")
                 .visible(false)
                 .realMinimum(RFToolsStorage.setup.xnet ? 0 : 1)
-                .realMaximum(20);
+                .realMaximum(StorageScannerTileEntity.MAX_RADIUS);
         visibleRadiusLabel = label(55, 4, 30, 13, "")
                 .desiredWidth(30)
                 .horizontalAlignment(HorizontalAlignment.ALIGN_LEFT);

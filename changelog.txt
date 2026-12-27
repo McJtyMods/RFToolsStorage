@@ -1,3 +1,7 @@
+1.20-5.0.7:
+- Fixed multiplayer security issues with Storage Scanner access and crafting grids.
+- Limited Storage Scanner searches to the maximum radius of 20 blocks shown in the GUI.
+
 1.20-5.0.6:
 - Fixed Modular Storage forgetting its list, columns, or icons view and sort order when reopening its GUI.
 

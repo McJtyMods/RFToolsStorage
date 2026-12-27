@@ -2,13 +2,11 @@ package mcjty.rftoolsstorage.craftinggrid;
 
 import mcjty.lib.network.CustomPacketPayload;
 import mcjty.lib.network.PlayPayloadContext;
-import mcjty.lib.varia.SafeClientTools;
 import mcjty.rftoolsstorage.RFToolsStorage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
 public record PacketGridToClient(PacketGridSync sync) implements CustomPacketPayload {
@@ -38,10 +36,6 @@ public record PacketGridToClient(PacketGridSync sync) implements CustomPacketPay
     }
 
     public void handle(PlayPayloadContext ctx) {
-        ctx.workHandler().submitAsync(() -> {
-            Level world = SafeClientTools.getClientWorld();
-            Player player = SafeClientTools.getClientPlayer();
-            sync.handleMessage(world, player);
-        });
+        ctx.workHandler().submitAsync(() -> ctx.player().ifPresent(sync::handleMessage));
     }
 }

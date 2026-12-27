@@ -6,6 +6,7 @@ import mcjty.lib.network.PlayPayloadContext;
 import mcjty.lib.varia.LevelTools;
 import mcjty.lib.varia.Tools;
 import mcjty.rftoolsstorage.RFToolsStorage;
+import mcjty.rftoolsstorage.craftinggrid.StorageMenuAccess;
 import mcjty.rftoolsstorage.modules.modularstorage.blocks.ModularStorageContainer;
 import mcjty.rftoolsstorage.modules.modularstorage.blocks.ModularStorageTileEntity;
 import mcjty.rftoolsstorage.modules.scanner.blocks.StorageScannerTileEntity;
@@ -20,7 +21,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 import java.util.List;
@@ -66,17 +66,9 @@ public record PacketGetInventoryInfo(ResourceKey<Level> levelId, BlockPos pos, b
     }
 
     private Optional<List<PacketReturnInventoryInfo.InventoryInfo>> onMessageServer(Player player) {
-        Level world = LevelTools.getLevel(player.level(), levelId);
-        if (world == null) {
-            return Optional.empty();
-        }
-
-        if (!LevelTools.isLoaded(world, pos)) {
-            return Optional.empty();
-        }
-
-        BlockEntity te = world.getBlockEntity(pos);
-        if (te instanceof StorageScannerTileEntity scanner) {
+        StorageScannerTileEntity scanner = StorageMenuAccess.openScanner(player, pos, levelId);
+        if (scanner != null) {
+            Level world = scanner.getLevel();
             Stream<BlockPos> inventories;
             if (doscan) {
                 inventories = scanner.findInventories();
@@ -95,8 +87,7 @@ public record PacketGetInventoryInfo(ResourceKey<Level> levelId, BlockPos pos, b
     }
 
     private static PacketReturnInventoryInfo.InventoryInfo toInventoryInfo(Level world, BlockPos pos, StorageScannerTileEntity te) {
-        BlockState state = world.getBlockState(pos);
-        Block block = state.getBlock();
+        Block block;
         String displayName;
         if (!LevelTools.isLoaded(world, pos)) {
             displayName = "[UNLOADED]";
@@ -105,6 +96,7 @@ public record PacketGetInventoryInfo(ResourceKey<Level> levelId, BlockPos pos, b
             displayName = "[REMOVED]";
             block = null;
         } else {
+            block = world.getBlockState(pos).getBlock();
             displayName = Tools.getReadableName(world, pos);
             BlockEntity storageTe = world.getBlockEntity(pos);
             if (storageTe instanceof ModularStorageTileEntity storage) {

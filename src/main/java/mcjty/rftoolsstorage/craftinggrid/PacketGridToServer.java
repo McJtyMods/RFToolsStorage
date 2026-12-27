@@ -2,7 +2,6 @@ package mcjty.rftoolsstorage.craftinggrid;
 
 import mcjty.lib.network.CustomPacketPayload;
 import mcjty.lib.network.PlayPayloadContext;
-import mcjty.lib.varia.LevelTools;
 import mcjty.rftoolsstorage.RFToolsStorage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -10,6 +9,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+
+import java.util.List;
 
 public record PacketGridToServer(PacketGridSync sync, ItemStack[] stacks) implements CustomPacketPayload {
 
@@ -32,37 +33,29 @@ public record PacketGridToServer(PacketGridSync sync, ItemStack[] stacks) implem
     public static PacketGridToServer create(FriendlyByteBuf buf) {
         PacketGridSync sync = new PacketGridSync();
         sync.convertFromBytes(buf);
-        int len = buf.readInt();
-        ItemStack[] stacks = new ItemStack[len];
-        for (int i = 0 ; i < len ; i++) {
-            stacks[i] = buf.readItem();
-        }
-        return new PacketGridToServer(sync, stacks);
+        return new PacketGridToServer(sync, PacketGridSync.readRecipe(buf));
     }
 
     public static PacketGridToServer create(BlockPos pos, ResourceKey<Level> type, CraftingGrid grid) {
         PacketGridSync sync = new PacketGridSync();
         sync.init(pos, type, grid);
-        ItemStack[] stacks = new ItemStack[10];
-        for (int i = 0 ; i < 10 ; i++) {
+        ItemStack[] stacks = new ItemStack[RecipeDataLimits.RECIPE_SLOTS];
+        for (int i = 0; i < RecipeDataLimits.RECIPE_SLOTS; i++) {
             stacks[i] = grid.getCraftingGridInventory().getStackInSlot(i);
         }
         return new PacketGridToServer(sync, stacks);
     }
 
     public void handle(PlayPayloadContext ctx) {
-        ctx.workHandler().submitAsync(() -> {
-            ctx.player().ifPresent(player -> {
-                Level world = player.getCommandSenderWorld();
-                CraftingGridProvider provider = sync.handleMessage(LevelTools.getLevel(world, sync.type), player);
-                if (provider != null) {
-                    CraftingGridInventory inventory = provider.getCraftingGrid().getCraftingGridInventory();
-                    for (int i = 0; i < 10; i++) {
-                        inventory.setStackInSlot(i, stacks[i]);
-                    }
-                    provider.markInventoryDirty();
+        ctx.workHandler().submitAsync(() -> ctx.player().ifPresent(player -> {
+            CraftingGridProvider provider = sync.applyFromClient(player, List.of(stacks));
+            if (provider != null) {
+                CraftingGridInventory inventory = provider.getCraftingGrid().getCraftingGridInventory();
+                for (int i = 0; i < RecipeDataLimits.RECIPE_SLOTS; i++) {
+                    inventory.setStackInSlot(i, stacks[i]);
                 }
-            });
-        });
+                provider.markInventoryDirty();
+            }
+        }));
     }
 }

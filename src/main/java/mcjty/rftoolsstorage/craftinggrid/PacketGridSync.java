@@ -1,15 +1,12 @@
 package mcjty.rftoolsstorage.craftinggrid;
 
+import io.netty.handler.codec.DecoderException;
 import mcjty.lib.container.GenericContainer;
 import mcjty.lib.varia.LevelTools;
-import mcjty.lib.varia.Logging;
-import mcjty.lib.varia.SafeClientTools;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.CraftingContainer;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -18,6 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class PacketGridSync {
+
+    private static final int SAVED_RECIPES = 6;
 
     protected BlockPos pos;
     protected ResourceKey<Level> type;
@@ -30,16 +29,24 @@ public class PacketGridSync {
             pos = null;
         }
         type = LevelTools.getId(buf.readResourceLocation());
-        int s = buf.readInt();
-        recipes = new ArrayList<>(s);
-        for (int i = 0 ; i < s ; i++) {
-            int ss = buf.readInt();
-            ItemStack[] stacks = new ItemStack[ss];
-            for (int j = 0 ; j < ss ; j++) {
-                stacks[j] = buf.readItem();
-            }
-            recipes.add(stacks);
+        if (buf.readInt() != SAVED_RECIPES) {
+            throw new DecoderException("Invalid saved recipe count");
         }
+        recipes = new ArrayList<>(SAVED_RECIPES);
+        for (int i = 0; i < SAVED_RECIPES; i++) {
+            recipes.add(readRecipe(buf));
+        }
+    }
+
+    static ItemStack[] readRecipe(FriendlyByteBuf buf) {
+        if (buf.readInt() != RecipeDataLimits.RECIPE_SLOTS) {
+            throw new DecoderException("Invalid recipe size");
+        }
+        ItemStack[] stacks = new ItemStack[RecipeDataLimits.RECIPE_SLOTS];
+        for (int i = 0; i < stacks.length; i++) {
+            stacks[i] = buf.readItem();
+        }
+        return stacks;
     }
 
     public void convertToBytes(FriendlyByteBuf buf) {
@@ -63,10 +70,10 @@ public class PacketGridSync {
         this.pos = pos;
         this.type = type;
         recipes = new ArrayList<>();
-        for (int i = 0 ; i < 6 ; i++) {
+        for (int i = 0; i < SAVED_RECIPES; i++) {
             RFCraftingRecipe recipe = grid.getRecipe(i);
             CraftingContainer inventory = recipe.getInventory();
-            ItemStack[] stacks = new ItemStack[10];
+            ItemStack[] stacks = new ItemStack[RecipeDataLimits.RECIPE_SLOTS];
             stacks[0] = recipe.getResult();
             for (int j = 0 ; j < 9 ; j++) {
                 stacks[j+1] = inventory.getItem(j);
@@ -75,41 +82,37 @@ public class PacketGridSync {
         }
     }
 
-    protected CraftingGridProvider handleMessage(Level world, Player player) {
-        CraftingGridProvider provider = null;
+    private boolean hasValidShape() {
+        return recipes.size() == SAVED_RECIPES
+                && recipes.stream().allMatch(recipe -> recipe.length == RecipeDataLimits.RECIPE_SLOTS);
+    }
 
-        BlockEntity te;
-        if (pos == null) {
-            // We are working from a tablet. Find the tile entity through the open container
-            GenericContainer container = getOpenContainer();
-            if (container == null) {
-                Logging.log("Container is missing!");
-                return null;
-            }
-            te = container.getTe();
-        } else {
-            te = world.getBlockEntity(pos);
+    CraftingGridProvider applyFromClient(Player player, List<ItemStack> active) {
+        CraftingGridProvider provider = StorageMenuAccess.openGrid(player, pos, type);
+        if (provider == null || active.size() != RecipeDataLimits.RECIPE_SLOTS || !hasValidShape()) {
+            return null;
         }
-
-        if (te instanceof CraftingGridProvider) {
-            provider = ((CraftingGridProvider) te);
+        // Check the whole update before changing any saved recipe or ghost slot.
+        List<ItemStack> all = new ArrayList<>(active);
+        recipes.forEach(recipe -> all.addAll(List.of(recipe)));
+        if (!RecipeDataLimits.acceptsData(all)) {
+            return null;
         }
-
-        if (provider != null) {
-            for (int i = 0; i < recipes.size(); i++) {
-                provider.setRecipe(i, recipes.get(i));
-            }
-        }
+        applyRecipes(provider);
         return provider;
     }
 
-    private static GenericContainer getOpenContainer() {
-        AbstractContainerMenu container = SafeClientTools.getClientPlayer().containerMenu;
-        if (container instanceof GenericContainer) {
-            return (GenericContainer) container;
-        } else {
-            return null;
+    void handleMessage(Player player) {
+        if (player.level().isClientSide && player.containerMenu instanceof GenericContainer menu
+                && menu.getTe() instanceof CraftingGridProvider provider
+                && (pos == null || pos.equals(menu.getTe().getBlockPos())) && hasValidShape()) {
+            applyRecipes(provider);
         }
     }
 
+    private void applyRecipes(CraftingGridProvider provider) {
+        for (int i = 0; i < recipes.size(); i++) {
+            provider.setRecipe(i, recipes.get(i));
+        }
+    }
 }

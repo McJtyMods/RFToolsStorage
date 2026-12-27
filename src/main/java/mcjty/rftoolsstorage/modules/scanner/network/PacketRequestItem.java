@@ -5,6 +5,7 @@ import mcjty.lib.network.NetworkTools;
 import mcjty.lib.network.PlayPayloadContext;
 import mcjty.lib.varia.LevelTools;
 import mcjty.rftoolsstorage.RFToolsStorage;
+import mcjty.rftoolsstorage.craftinggrid.StorageMenuAccess;
 import mcjty.rftoolsstorage.modules.scanner.blocks.StorageScannerTileEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -12,7 +13,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 
 public record PacketRequestItem(ResourceKey<Level> dimensionId, BlockPos pos, BlockPos inventoryPos, ItemStack item, Integer amount, Boolean craftable) implements CustomPacketPayload {
 
@@ -43,24 +43,16 @@ public record PacketRequestItem(ResourceKey<Level> dimensionId, BlockPos pos, Bl
     }
 
     public void handle(PlayPayloadContext ctx) {
-        ctx.workHandler().submitAsync(() -> {
-            ctx.player().ifPresent(player -> {
-                Level world = LevelTools.getLevel(player.level(), dimensionId);
-                if (world == null) {
-                    return;
-                }
-                if (!LevelTools.isLoaded(world, pos)) {
-                    return;
-                }
-                BlockEntity te = world.getBlockEntity(pos);
-                if (te instanceof StorageScannerTileEntity scanner) {
-                    if (craftable) {
-                        scanner.requestCraft(inventoryPos, item, amount, player);
-                    } else {
-                        scanner.requestStack(inventoryPos, item, amount, player);
-                    }
-                }
-            });
-        });
+        ctx.workHandler().submitAsync(() -> ctx.player().ifPresent(player -> {
+            StorageScannerTileEntity scanner = StorageMenuAccess.openScanner(player, pos, dimensionId);
+            if (scanner == null || item.isEmpty() || (amount != -1 && amount != 1)) {
+                return;
+            }
+            if (craftable) {
+                scanner.requestCraft(inventoryPos, item, amount, player);
+            } else {
+                scanner.requestStack(inventoryPos, item, amount, player);
+            }
+        }));
     }
 }
