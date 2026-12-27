@@ -3,6 +3,7 @@ package mcjty.rftoolsstorage.craftinggrid;
 import mcjty.rftoolsstorage.RFToolsStorage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceKey;
@@ -21,7 +22,7 @@ public record PacketGridToServer(PacketGridSync sync, List<ItemStack> stacks) im
 
     public static final StreamCodec<RegistryFriendlyByteBuf, PacketGridToServer> CODEC = StreamCodec.composite(
             PacketGridSync.STREAM_CODEC, PacketGridToServer::sync,
-            ItemStack.OPTIONAL_LIST_STREAM_CODEC, PacketGridToServer::stacks,
+            ItemStack.OPTIONAL_STREAM_CODEC.apply(ByteBufCodecs.list(RecipeDataLimits.RECIPE_SLOTS)), PacketGridToServer::stacks,
             PacketGridToServer::new);
 
     @Override
@@ -32,7 +33,7 @@ public record PacketGridToServer(PacketGridSync sync, List<ItemStack> stacks) im
     public static PacketGridToServer create(BlockPos pos, ResourceKey<Level> type, CraftingGrid grid) {
         PacketGridSync sync = new PacketGridSync(pos, type, grid);
         List<ItemStack> stacks = new ArrayList<>();
-        for (int i = 0 ; i < 10 ; i++) {
+        for (int i = 0; i < RecipeDataLimits.RECIPE_SLOTS; i++) {
             stacks.add(grid.getCraftingGridInventory().getStackInSlot(i));
         }
         return new PacketGridToServer(sync, stacks);
@@ -40,18 +41,14 @@ public record PacketGridToServer(PacketGridSync sync, List<ItemStack> stacks) im
 
     public void handle(PayloadContext ctx) {
         ctx.enqueueWork(() -> {
-            if (stacks.size() != 10) {
-                return;
-            }
             Player player = ctx.player();
-            Level world = player.level();
-            CraftingGridProvider provider = sync.handleMessage(player);
+            CraftingGridProvider provider = sync.applyFromClient(player, stacks);
             if (provider != null) {
                 CraftingGridInventory inventory = provider.getCraftingGrid().getCraftingGridInventory();
-                for (int i = 1; i < 10; i++) {
+                for (int i = 1; i < RecipeDataLimits.RECIPE_SLOTS; i++) {
                     inventory.setStackInSlot(i, stacks.get(i));
                 }
-                provider.getCraftingGrid().updateResult(world);
+                provider.getCraftingGrid().updateResult(player.level());
                 provider.markInventoryDirty();
             }
         });
