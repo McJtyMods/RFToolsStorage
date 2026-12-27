@@ -1,3 +1,7 @@
+26.2-8.0.2-fabric:
+- Fixed multiplayer security issues with Storage Scanner access and crafting grids.
+- Limited Storage Scanner searches to the maximum radius of 20 blocks shown in the GUI.
+
 26.2-8.0.1-fabric:
 - Added Reliable Recipe Viewer recipe copying to Modular Storage and local and remote Storage Scanners
 
