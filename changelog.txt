@@ -1,3 +1,6 @@
+1.20-5.0.8:
+- Fixed a bug in 5.0.7 that could prevent Storage Scanners from opening and cause them to lose stored items and energy.
+
 1.20-5.0.7:
 - Fixed multiplayer security issues with Storage Scanner access and crafting grids.
 - Limited Storage Scanner searches to the maximum radius of 20 blocks shown in the GUI.

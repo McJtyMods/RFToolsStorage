@@ -76,10 +76,11 @@ public class StorageScannerTileEntity extends TickingTileEntity implements Craft
     public static final Key<BlockPos> PARAM_POS = new Key<>("pos", Type.BLOCKPOS);
     public static final Key<Boolean> PARAM_VIEW = new Key<>("view", Type.BOOLEAN);
 
+    public static final int MAX_RADIUS = 20;
+
     @GuiValue(name = "export")
     private boolean exportToCurrent = false;
     @GuiValue
-    public static final int MAX_RADIUS = 20;
     public static final Value<?, Integer> VALUE_RADIUS = Value.create("radius", Type.INTEGER, StorageScannerTileEntity::getRadius, StorageScannerTileEntity::setRadius);
     @GuiValue
     private SortingMode sortMode = SortingMode.NAME;
