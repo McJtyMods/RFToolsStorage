@@ -1,3 +1,7 @@
+1.21-6.0.7:
+- Fixed multiplayer security issues with Storage Scanner access and crafting grids.
+- Limited Storage Scanner searches to the maximum radius of 20 blocks shown in the GUI.
+
 1.21-6.0.6:
 - Use with RFTools Utility 1.21-7.0.14 or later to display Storage Scanner modules correctly on linked tablets.
 

@@ -33,8 +33,7 @@ public record PacketGridToClient(PacketGridSync sync) implements CustomPacketPay
     public void handle(IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             Player player = ctx.player();
-            Level world = player.level();
-            sync.handleMessage(world, player);
+            sync.handleMessage(player);
         });
     }
 }

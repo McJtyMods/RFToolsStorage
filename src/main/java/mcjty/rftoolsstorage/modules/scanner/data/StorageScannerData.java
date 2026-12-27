@@ -9,6 +9,7 @@ import net.minecraft.network.codec.StreamCodec;
 
 public record StorageScannerData(int radius, boolean exportC, boolean wideview, SortingMode sortingMode) {
 
+    public static final int MAX_RADIUS = 20;
     public static final StorageScannerData DEFAULT = new StorageScannerData(1, false, true, SortingMode.NAME);
 
     public static final Codec<StorageScannerData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -25,6 +26,11 @@ public record StorageScannerData(int radius, boolean exportC, boolean wideview, 
             SortingMode.STREAM_CODEC, StorageScannerData::sortingMode,
             StorageScannerData::new
     );
+
+    // Bound both menu updates and previously saved radii before the scanner uses them.
+    public StorageScannerData {
+        radius = Math.clamp(radius, 0, MAX_RADIUS);
+    }
 
     public StorageScannerData withRadius(int radius) {
         return new StorageScannerData(radius, exportC, wideview, sortingMode);
