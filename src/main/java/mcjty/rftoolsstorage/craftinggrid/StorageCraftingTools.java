@@ -2,9 +2,6 @@ package mcjty.rftoolsstorage.craftinggrid;
 
 import net.minecraft.util.Prediction;
 import mcjty.lib.crafting.BaseRecipe;
-import mcjty.lib.tileentity.GenericTileEntity;
-import mcjty.lib.varia.LevelTools;
-import mcjty.rftoolsstorage.modules.scanner.blocks.StorageScannerTileEntity;
 import mcjty.rftoolsstorage.setup.RFToolsStorageMessages;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -12,7 +9,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import org.apache.commons.lang3.tuple.Pair;
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
@@ -234,28 +230,20 @@ public class StorageCraftingTools {
     }
 
     public static void craftFromGrid(Player player, int count, boolean test, BlockPos pos, ResourceKey<Level> type) {
-//        player.addStat(StatList.CRAFTING_TABLE_INTERACTION);  // @todo 1.14
-        List<Pair<ItemStack, Integer>> testResult = Collections.emptyList();
-        BlockEntity te = LevelTools.getLevel(player.level(), type).getBlockEntity(pos);
-        if (te instanceof CraftingGridProvider provider) {
-            testResult = provider.craft(player, count, test);
+        CraftingGridProvider provider = StorageMenuAccess.openGrid(player, pos, type);
+        if (provider == null) {
+            return;
         }
+        List<Pair<ItemStack, Integer>> testResult = provider.craft(player, count, test);
         if (!testResult.isEmpty()) {
             RFToolsStorageMessages.sendToPlayer(PacketCraftTestResultToClient.create(testResult), player);
         }
     }
 
     public static void requestGridSync(Player player, BlockPos pos, ResourceKey<Level> type) {
-        Level world = LevelTools.getLevel(player.level(), type);
-        CraftingGridProvider provider = null;
-        BlockEntity te = world.getBlockEntity(pos);
-        if (te instanceof CraftingGridProvider && te instanceof GenericTileEntity) {
-            provider = ((CraftingGridProvider) te);
-        }
-        boolean dummy = te instanceof StorageScannerTileEntity scanner ? scanner.isDummy() : false;
-
+        CraftingGridProvider provider = StorageMenuAccess.openGrid(player, pos, type);
         if (provider != null) {
-            RFToolsStorageMessages.sendToPlayer(PacketGridToClient.create(dummy ? null : pos, ((GenericTileEntity) te).getDimension(), provider.getCraftingGrid()), player);
+            RFToolsStorageMessages.sendToPlayer(PacketGridToClient.create(pos, type, provider.getCraftingGrid()), player);
         }
     }
 }

@@ -1,3 +1,7 @@
+26.3-9.0.1:
+- Fixed multiplayer security issues with Storage Scanner access and crafting grids.
+- Limited Storage Scanner searches to the maximum radius of 20 blocks shown in the GUI.
+
 26.3-9.0.0:
 - Ported to Minecraft 26.3 on NeoForge.
 

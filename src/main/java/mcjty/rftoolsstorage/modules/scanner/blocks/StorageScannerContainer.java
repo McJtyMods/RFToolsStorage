@@ -2,8 +2,11 @@ package mcjty.rftoolsstorage.modules.scanner.blocks;
 
 import mcjty.lib.container.ContainerFactory;
 import mcjty.lib.container.GenericContainer;
+import mcjty.lib.varia.ModuleTools;
+import mcjty.rftoolsbase.modules.tablet.items.TabletItem;
 import mcjty.rftoolsstorage.craftinggrid.CraftingGridInventory;
 import mcjty.rftoolsstorage.modules.scanner.StorageScannerModule;
+import mcjty.rftoolsstorage.modules.scanner.items.StorageControlModuleItem;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
@@ -61,12 +64,25 @@ public class StorageScannerContainer extends GenericContainer {
 
     @Override
     public boolean stillValid(@Nonnull Player player) {
-        // If we are a remote container our canInteractWith should ignore distance
-        if (isRemoteContainer()) {
-            return be == null || !be.isRemoved();
-        } else {
+        if (!isRemoteContainer()) {
             return super.stillValid(player);
         }
+        // The client uses a dummy scanner. Verify the active tablet module on the server.
+        if (player.level().isClientSide()) {
+            return true;
+        }
+        return getBe() instanceof StorageScannerTileEntity scanner && !scanner.isRemoved()
+                && (isLinked(player.getMainHandItem(), scanner) || isLinked(player.getOffhandItem(), scanner));
+    }
+
+    private static boolean isLinked(ItemStack tablet, StorageScannerTileEntity scanner) {
+        if (!(tablet.getItem() instanceof TabletItem)) {
+            return false;
+        }
+        ItemStack module = TabletItem.getContainingItem(tablet, TabletItem.getCurrentSlot(tablet));
+        return module.getItem() instanceof StorageControlModuleItem && ModuleTools.hasModuleTarget(module)
+                && scanner.getBlockPos().equals(ModuleTools.getPositionFromModule(module))
+                && scanner.getDimension().equals(ModuleTools.getDimensionFromModule(module));
     }
 
     @Override

@@ -1,7 +1,7 @@
 package mcjty.rftoolsstorage.modules.scanner.network;
 
-import mcjty.lib.varia.LevelTools;
 import mcjty.rftoolsstorage.RFToolsStorage;
+import mcjty.rftoolsstorage.craftinggrid.StorageMenuAccess;
 import mcjty.rftoolsstorage.modules.scanner.blocks.StorageScannerTileEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -14,7 +14,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record PacketRequestItem(ResourceKey<Level> dimensionId, BlockPos pos, BlockPos inventoryPos, ItemStack item, Integer amount, Boolean craftable) implements CustomPacketPayload {
@@ -44,20 +43,14 @@ public record PacketRequestItem(ResourceKey<Level> dimensionId, BlockPos pos, Bl
     public void handle(IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             Player player = ctx.player();
-            Level world = LevelTools.getLevel(player.level(), dimensionId);
-            if (world == null) {
+            StorageScannerTileEntity scanner = StorageMenuAccess.openScanner(player, pos, dimensionId);
+            if (scanner == null || item.isEmpty() || (amount != -1 && amount != 1)) {
                 return;
             }
-            if (!LevelTools.isLoaded(world, pos)) {
-                return;
-            }
-            BlockEntity te = world.getBlockEntity(pos);
-            if (te instanceof StorageScannerTileEntity scanner) {
-                if (craftable) {
-                    scanner.requestCraft(inventoryPos, item, amount, player);
-                } else {
-                    scanner.requestStack(inventoryPos, item, amount, player);
-                }
+            if (craftable) {
+                scanner.requestCraft(inventoryPos, item, amount, player);
+            } else {
+                scanner.requestStack(inventoryPos, item, amount, player);
             }
         });
     }

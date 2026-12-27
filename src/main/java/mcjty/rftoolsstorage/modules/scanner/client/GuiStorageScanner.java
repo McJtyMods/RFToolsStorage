@@ -23,6 +23,7 @@ import mcjty.rftoolsstorage.modules.scanner.StorageScannerConfiguration;
 import mcjty.rftoolsstorage.modules.scanner.StorageScannerModule;
 import mcjty.rftoolsstorage.modules.scanner.blocks.StorageScannerContainer;
 import mcjty.rftoolsstorage.modules.scanner.blocks.StorageScannerTileEntity;
+import mcjty.rftoolsstorage.modules.scanner.data.StorageScannerData;
 import mcjty.rftoolsstorage.modules.scanner.network.PacketGetInventoryInfo;
 import mcjty.rftoolsstorage.modules.scanner.network.PacketRequestItem;
 import mcjty.rftoolsstorage.modules.scanner.network.PacketReturnInventoryInfo;
@@ -148,7 +149,7 @@ public class GuiStorageScanner extends GenericGuiContainer<StorageScannerTileEnt
                 .name("radius")
                 .visible(false)
                 .realMinimum(RFToolsStorage.setup.xnet ? 0 : 1)
-                .realMaximum(20);
+                .realMaximum(StorageScannerData.MAX_RADIUS);
         visibleRadiusLabel = label(55, 4, 30, 13, "")
                 .desiredWidth(30)
                 .horizontalAlignment(HorizontalAlignment.ALIGN_LEFT);
